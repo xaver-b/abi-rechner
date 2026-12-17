@@ -277,7 +277,20 @@ function compute(){
   if(abis.length<5)todo.push(`Noch ${5-abis.length} ${5-abis.length>1?'Abiturfächer':'Abiturfach'} markieren (Tab „Fächer“)`);
   if(abis.length>5)todo.push(`${abis.length} Abiturfächer markiert – es dürfen nur 5 sein`);
   if(!lf)todo.push('Leistungsfach festlegen (Tab „Fächer“)');
-  if(!abis.some(s=>s.type==='de')||!abis.some(s=>s.type==='ma'))todo.push('Deutsch und Mathe müssen Abiturfächer sein');
+  // Substitution (GSO § 48 Abs. 1 S. 5/6): Deutsch durch zwei fortgeführte Fremdsprachen, Mathe durch zwei Naturwiss.
+  // (oder Naturwiss. + Informatik), jeweils eine davon Leistungsfach; bei Substitution von Mathe ist eine Fremdsprache Pflicht
+  const sb=S.opt.subst==='de'||S.opt.subst==='ma'?S.opt.subst:'';
+  const hasA=t=>abis.some(s=>s.type===t),subE=[];
+  if(!sb){if(!hasA('de')||!hasA('ma'))subE.push('Deutsch und Mathe müssen Abiturfächer sein (außer bei Substitution, Tab „Fächer“)')}
+  else{const [o,x]=sb==='de'?['ma','de']:['de','ma'],N=sb==='de'?'Deutsch':'Mathe';
+    if(!hasA(o))subE.push(`Bei Substitution von ${N} muss ${o==='de'?'Deutsch':'Mathe'} Abiturfach sein`);
+    if(hasA(x))subE.push(`Substitution von ${N} gewählt – dann ist ${N} kein Abiturfach (Haken entfernen)`);
+    if(abis.length>=5||lf){
+      if(sb==='de'&&(abis.filter(s=>s.type==='fs').length<2||!(lf&&lf.type==='fs')))subE.push('Bei Substitution von Deutsch: zwei fortgeführte Fremdsprachen als Abiturfächer, eine davon als Leistungsfach');
+      if(sb==='ma'&&(abis.filter(s=>s.type==='nw'||s.type==='inf').length<2||!hasA('nw')||!(lf&&(lf.type==='nw'||lf.type==='inf'))))subE.push('Bei Substitution von Mathe: zwei Naturwissenschaften (oder Naturwiss. + Informatik) als Abiturfächer, eine davon als Leistungsfach');
+      if(sb==='ma'&&!hasA('fs'))subE.push('Bei Substitution von Mathe muss eine Fremdsprache Abiturfach sein');
+    }}
+  todo.push(...subE);
   // Belegung PuG / Geo / WR (§ 19 Abs. 1 S. 6): PuG und Geo oder WR in der 12., genau eines davon läuft in der 13. weiter
   const gpr=subs.filter(s=>s.type==='pug'||s.type==='geo'||s.type==='wr');
   if(gpr.length){
@@ -298,7 +311,8 @@ function compute(){
     if(!fe.has('SLK'))todo.push('Unter den Abiturfächern fehlt ein sprachliches/künstlerisches Fach');
     if(!fe.has('MINT'))todo.push('Unter den Abiturfächern fehlt Mathe/Naturwissenschaft');
     const nS=abis.filter(s=>s.exam==='s').length;if(nS!==3)todo.push(`Es müssen genau 3 Fächer schriftlich und 2 mündlich geprüft werden – gerade ${nS} schriftlich`);
-    if(abis.filter(s=>(s.type==='de'||s.type==='ma'||s.lf)&&s.exam==='s').length<2)todo.push('Von Deutsch, Mathe und Leistungsfach müssen mindestens zwei schriftlich geprüft werden');
+    if(!sb&&abis.filter(s=>(s.type==='de'||s.type==='ma'||s.lf)&&s.exam==='s').length<2)todo.push('Von Deutsch, Mathe und Leistungsfach müssen mindestens zwei schriftlich geprüft werden');
+    if(sb&&abis.some(s=>(s.lf||s.type===(sb==='de'?'ma':'de'))&&s.exam!=='s'))todo.push(`Bei Substitution von ${sb==='de'?'Deutsch':'Mathe'} müssen ${sb==='de'?'Mathe':'Deutsch'} und das Leistungsfach schriftlich geprüft werden`);
   }
   todo.push(...R.errs);
   // ===== Zulassung (GSO § 44 Abs. 2) und Bestehen (GSO § 54 Abs. 1) =====
@@ -319,13 +333,13 @@ function compute(){
   const Z=[];
   // Nr. 1 Aufgabenfelder (§ 18 Abs. 1)
   {const fe=new Set(abis.map(s=>T[s.type].f));
-   const bad=abis.length===5&&(!fe.has('SLK')||!fe.has('GPR')||!fe.has('MINT')||!abis.some(s=>s.type==='de')||!abis.some(s=>s.type==='ma')||!abis.some(s=>s.type==='fs'||s.type==='nw')||abis.some(s=>isFree(s)||isVK(s)));
+   const bad=abis.length===5&&(!fe.has('SLK')||!fe.has('GPR')||!fe.has('MINT')||subE.length>0||!abis.some(s=>s.type==='fs'||s.type==='nw')||abis.some(s=>isFree(s)||isVK(s)));
    Z.push(it('Drei Aufgabenfelder durch die Abiturfächer abgedeckt',abis.length!==5?'y':bad?'r':'g',abis.length!==5?`${abis.length} von 5 Abiturfächern markiert`:bad?'Abiturfächer passen nicht – siehe „Noch zu tun“':'sprachlich-literarisch-künstlerisch, gesellschaftswissenschaftlich, mathematisch-naturwissenschaftlich','Nr. 1'))}
   // Nr. 2 Deutsch + Mathematik + Leistungsfach >= 48; fünf Abiturfächer >= 100 (Halbjahresleistungen der Qualifikationsphase)
   const dmlL=allV(subs.filter(s=>s.type==='de'||s.type==='ma'||s.lf)),dml=sum(dmlL.filter(v=>v!=null));
   const abL=allV(abis),abP=sum(abL.filter(v=>v!=null));
   const thr=(have,min,full)=>have>=min?'g':full?'r':'y';
-  Z.push(it('Deutsch, Mathe und Leistungsfach: mind. 48 Punkte',!lf?'y':thr(dml,48,dmlL.every(v=>v!=null)),!lf?'Leistungsfach festlegen':`${dml} Punkte${dmlL.every(v=>v!=null)?'':' bisher'}`,'Nr. 2'));
+  Z.push(it('Deutsch, Mathe und Leistungsfach: mind. 48 Punkte',!lf?'y':thr(dml,48,dmlL.every(v=>v!=null)),!lf?'Leistungsfach festlegen':`${dml} Punkte${dmlL.every(v=>v!=null)?'':' bisher'}${sb?' · bei Substitution mit der Schule klären':''}`,'Nr. 2'));
   Z.push(it('Fünf Abiturfächer: mind. 100 Punkte in den Halbjahren',abis.length!==5?'y':thr(abP,100,abL.every(v=>v!=null)),abis.length!==5?'erst 5 Abiturfächer markieren':`${abP} Punkte${abL.every(v=>v!=null)?'':' bisher'}`,'Nr. 2'));
   // Nr. 3 Punktsumme der 40 Halbjahresleistungen >= 200, davon 32 mit je mind. 5 Punkten (Seminararbeit: mind. 9 von 30 = zwei HJL)
   Z.push(it('Mind. 200 Punkte aus den 40 Halbjahresleistungen',thr(b1,200,all40),`${b1} Punkte${all40?'':' bisher ('+done+' von 40 bekannt)'}`,'Nr. 3'));
@@ -354,10 +368,13 @@ function compute(){
   B.push(it('Abiturprüfungen zusammen mind. 100 Punkte',thr(b2,100,E5),`${b2} von 300${E5?'':' bisher'}`,'Nr. 4'));
   {const g20=eK.filter(e=>e.v>=20),ok=g20.length>=3&&g20.some(e=>e.s.type==='de'||e.s.type==='ma'||e.s.lf);
    B.push(it('Mind. 3 Prüfungen mit je 20 Punkten, darunter Deutsch, Mathe oder Leistungsfach',ok?'g':E5?'r':'y',`${g20.length} Prüfung${g20.length===1?'':'en'} mit mind. 20`,'Nr. 5'))}
-  {const d=E.find(e=>e.s.type==='de'),m=E.find(e=>e.s.type==='ma'),fn=E.filter(e=>e.s.type==='fs'||e.s.type==='nw');
-   const okT=f=>[d,m,f].every(e=>e&&e.v!=null)&&d.v+m.v+f.v>=40&&[d,m,f].filter(e=>e.v<16).length<=1;
-   const ok=d&&m&&fn.some(okT),known=d&&m&&fn.length&&[d,m,...fn].every(e=>e.v!=null);
-   B.push(it('Deutsch + Mathe + Fremdsprache/Naturwiss.: mind. 40 Punkte, nur eine unter 16',ok?'g':known?'r':'y',!(d&&m&&fn.length)?'Deutsch, Mathe und eine Fremdsprache/Naturwiss. müssen Abiturfächer sein':ok?'erfüllt':known?'nicht erreicht':'noch nicht alle Prüfungen eingetragen','Nr. 6'))}
+  // a) Deutsch + Mathe + FS/NW; b) Subst. Deutsch: Mathe + LF + FS (nicht LF) oder NW; c) Subst. Mathe: Deutsch + LF + FS oder NW (nicht LF)
+  {const d=E.find(e=>e.s.type==='de'),m=E.find(e=>e.s.type==='ma'),L=E.find(e=>e.s.lf);
+   const base=sb==='de'?[m,L]:sb==='ma'?[d,L]:[d,m],fn=E.filter(e=>(e.s.type==='fs'||e.s.type==='nw')&&(!sb||!e.s.lf));
+   const okT=f=>[...base,f].every(e=>e&&e.v!=null)&&sum([...base,f].map(e=>e.v))>=40&&[...base,f].filter(e=>e.v<16).length<=1;
+   const have=base.every(Boolean)&&fn.length>0,ok=have&&fn.some(okT),known=have&&[...base,...fn].every(e=>e.v!=null);
+   const lbl=sb==='de'?'Mathe + Leistungsfach + Fremdsprache/Naturwiss.':sb==='ma'?'Deutsch + Leistungsfach + Fremdsprache/Naturwiss.':'Deutsch + Mathe + Fremdsprache/Naturwiss.';
+   B.push(it(lbl+': mind. 40 Punkte, nur eine unter 16',ok?'g':known?'r':'y',!have?lbl.replace(/ \+ /g,', ')+(sb?' (nicht das Leistungsfach)':'')+' müssen Abiturfächer sein':ok?'erfüllt':known?'nicht erreicht':'noch nicht alle Prüfungen eingetragen','Nr. 6'))}
   {const bad=['SLK','GPR','MINT'].filter(f=>eK.filter(e=>T[e.s.type].f===f&&e.v<16).length>1);
    B.push(it('Pro Aufgabenfeld höchstens eine Prüfung unter 16 Punkten',bad.length?'r':E5?'g':'y',bad.length?'in einem Aufgabenfeld zwei Prüfungen unter 16':E5?'erfüllt':'bisher erfüllt','Nr. 7'))}
   B.push(it('Gesamtqualifikation mind. 300 Punkte',b1+b2>=300?'g':complete?'r':'y',`${b1+b2} von 900${complete?'':' bisher'}`,'Nr. 8'));
@@ -447,7 +464,9 @@ function vEin(){
   <select data-c="opt" aria-label="Optionsregel"><option value="auto" ${S.opt.option==='auto'?'selected':''}>Automatisch, wenn es Punkte bringt</option><option value="off" ${S.opt.option==='off'?'selected':''}>Nicht nutzen</option>${M.optCands.map(s=>`<option value="${s.id}" ${S.opt.option===s.id?'selected':''}>In ${esc(s.name)} nutzen</option>`).join('')}</select>
   <b style="font-size:15px">${M.optUsed?`Genutzt in ${esc(sub(M.optUsed).name)}`:'Gerade nicht genutzt'}</b></div>
   <div class="fc">${per}<div class="er"><span>W-Seminar</span><span class="m">Pflicht</span><b>4 / 4</b></div></div>
-  <h2>Fächer</h2>`;
+  <h2>Fächer</h2>
+  <div class="fc"><b>Substitution</b><span class="m">Deutsch oder Mathe als Abiturfach ersetzen (GSO § 48). Deutsch: durch zwei fortgeführte Fremdsprachen, eine davon Leistungsfach. Mathe: durch zwei Naturwissenschaften oder Naturwiss. + Informatik, eine davon Leistungsfach – dann ist eine Fremdsprache als Abiturfach Pflicht. Deutsch und Mathe werden trotzdem alle 4 Halbjahre eingebracht.</span>
+  <select data-c="subst" aria-label="Substitution"><option value="">Keine Substitution</option><option value="de" ${S.opt.subst==='de'?'selected':''}>Deutsch ersetzen</option><option value="ma" ${S.opt.subst==='ma'?'selected':''}>Mathe ersetzen</option></select></div>`;
 }
 function vFach(){
   return vEin()+S.subs.map(s=>`<div class="fc"><div class="row"><input type="text" data-c="name" data-s="${s.id}" value="${esc(s.name)}" aria-label="Fachname"><select data-c="type" data-s="${s.id}" aria-label="Fachart">${TYPES.map(t=>`<option value="${t[0]}" ${s.type===t[0]?'selected':''}>${t[1]}</option>`).join('')}</select></div>
@@ -507,6 +526,7 @@ document.addEventListener('change',ev=>{
   const val=el.value===''?null:+el.value;
   if(c==='opt'){S.opt.option=el.value;return upd()}
   if(c==='zul'){S.zul[el.dataset.f]=el.checked;return upd()}
+  if(c==='subst'){const t=el.value;S.opt.subst=t;S.subs.forEach(s=>{if(s.type==='de'||s.type==='ma'){s.abi=s.type!==t;if(!s.abi)s.lf=false}});return upd()}
   if(c==='set'){tg(el.dataset.s,+el.dataset.i)[el.dataset.f]=val;return upd()}
   if(c==='add'){if(val!=null)tg(el.dataset.s,+el.dataset.i)[el.dataset.f].push({v:val});return upd()}
   const s=sub(el.dataset.s);if(!s)return;

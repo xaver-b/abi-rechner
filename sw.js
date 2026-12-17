@@ -1,5 +1,5 @@
 // Offline-Cache: App lÃ¤dt sofort aus dem Speicher und holt Updates im Hintergrund.
-const C = 'abi-g9-v11';
+const C = 'abi-g9-v12';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(FILES)));
