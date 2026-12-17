@@ -104,17 +104,18 @@ textarea{width:100%;min-height:90px;border:1px solid var(--line);border-radius:9
 {
 const KEY='abiG9.v1';
 const SEMS=['12/1','12/2','13/1','13/2'];
-const TYPES=[['de','Deutsch','SLK'],['ma','Mathematik','MINT'],['fs','Fremdsprache','SLK'],['nw','Naturwissenschaft','MINT'],['inf','Informatik','MINT'],['gw','Geschichte / PuG / Geo / WR','GPR'],['rel','Religion / Ethik','GPR'],['ku','Kunst','SLK'],['mu','Musik','SLK'],['sp','Sport',''],['vkd','Vertiefungskurs Deutsch','SLK'],['vkm','Vertiefungskurs Mathe','MINT'],['zus','Zusatzkurs','']];
+const TYPES=[['de','Deutsch','SLK'],['ma','Mathematik','MINT'],['fs','Fremdsprache','SLK'],['nw','Naturwissenschaft','MINT'],['inf','Informatik','MINT'],['ge','Geschichte','GPR'],['pug','Politik und Gesellschaft','GPR'],['geo','Geographie','GPR'],['wr','Wirtschaft und Recht','GPR'],['gw','Anderes Gesellschaftsfach','GPR'],['rel','Religion / Ethik','GPR'],['ku','Kunst','SLK'],['mu','Musik','SLK'],['sp','Sport',''],['vkd','Vertiefungskurs Deutsch','SLK'],['vkm','Vertiefungskurs Mathe','MINT'],['zus','Zusatzkurs','']];
 const T=Object.fromEntries(TYPES.map(t=>[t[0],{n:t[1],f:t[2]}]));
 let cnt=Date.now();
 const uid=()=>'s'+(cnt++).toString(36);
 const es=()=>({sa:null,kl:[],pr:[],ex:null,tsa:null,tkl:[]});
 const mk=(name,type,o)=>Object.assign({id:uid(),name,type,abi:false,lf:false,exam:'s',bel:[1,1,1,1],strike:[0,0,0,0],minO:null,sem:[es(),es(),es(),es()],ex:{s:null,m:null,p:null}},o||{});
-const defState=()=>({v:1,subs:[mk('Deutsch','de',{abi:true}),mk('Mathematik','ma',{abi:true}),mk('Englisch','fs'),mk('Biologie','nw'),mk('Geschichte','gw'),mk('Politik und Gesellschaft','gw'),mk('Geographie','gw'),mk('Religion','rel'),mk('Kunst','ku'),mk('Sport','sp')],w:{kl:[[],[]],s:null,p:null},opt:{option:'auto'},ui:{tab:'0'}});
+const defState=()=>({v:1,subs:[mk('Deutsch','de',{abi:true}),mk('Mathematik','ma',{abi:true}),mk('Englisch','fs'),mk('Biologie','nw'),mk('Geschichte','ge'),mk('Politik und Gesellschaft','pug',{bel:[1,1,0,0]}),mk('Geographie','geo'),mk('Religion','rel'),mk('Kunst','ku'),mk('Sport','sp')],w:{kl:[[],[]],s:null,p:null},opt:{option:'auto'},ui:{tab:'0'}});
 let S=null;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||S.v!==1||!Array.isArray(S.subs))S=defState();
-S.ui=S.ui||{};S.opt=S.opt||{option:'auto'};
+const migr=d=>{d.subs.forEach(s=>{if(s.type!=='gw')return;const n=String(s.name).toLowerCase();s.type=/gesch/.test(n)?'ge':/politik|pug|sozialkunde/.test(n)?'pug':/geo/.test(n)?'geo':/wirtschaft|^wr\b/.test(n)?'wr':'gw'})};
+migr(S);S.ui=S.ui||{};S.opt=S.opt||{option:'auto'};
 if(!['0','1','2','3','abi','fach'].includes(S.ui.tab))S.ui.tab='0';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
@@ -158,6 +159,7 @@ function compute(){
   const V={};subs.forEach(s=>{V[s.id]=[0,1,2,3].map(i=>s.bel[i]?hjl(s,i):undefined)});
   // GSO Anlage 10: je 3 aus der ersten FS (Z.3) und NW (Z.9), dem Wahlpflichtfach (Z.10: weitere FS/NW, Informatik
   // oder Vertiefungskurs), Kunst ODER Musik (Z.8), Religion/Ethik (Z.4); weitere solche Fächer = Profilbereich (freiwillig).
+  // PuG/Geo/WR (Fn 3, § 19 Abs. 1 S. 6): PuG und Geo ODER WR je mind. 1 aus der 12.; im Fach, das in der 13. weiterläuft, 2 weitere.
   // Vertiefungskurs D/M als Wahlpflichtfach (Fn 6): mit weiterer FS bzw. weiterer NW/Informatik zusammen 3, davon mind. 1 im Kurs.
   const baseMin=(s,a)=>{const b=belN(s);
     if(s.minO!=null)return Math.min(s.minO,b);
@@ -167,23 +169,28 @@ function compute(){
     if(s.type==='fs'||s.type==='nw'||s.type==='inf')return s===a.f1||s===a.n1||s===a.wp?Math.max(0,b-1):0;
     if(s.type==='ku'||s.type==='mu')return s===a.km?Math.max(0,b-1):0;
     if(s.type==='rel')return s===a.r?Math.max(0,b-1):0;
+    if(s.type==='pug'||s.type==='geo'||s.type==='wr')return Math.min(b,(s.type==='pug'||s===a.pg?1:0)+(s===a.c?2:0));
     return Math.max(0,b-1)};
   const one=l=>l.length?l:[null];
   const slot=l=>l.some(full)?[]:l;// ist schon ein Fach der Gruppe Abiturfach, sind die anderen freiwillig
   const kumu=slot(subs.filter(s=>s.type==='ku'||s.type==='mu')),relL=slot(subs.filter(s=>s.type==='rel'));
+  const in12=s=>s.bel[0]&&s.bel[1],in13=s=>s.bel[2]&&s.bel[3];
+  const pgL=subs.filter(s=>(s.type==='geo'||s.type==='wr')&&in12(s)),cL=subs.filter(s=>(s.type==='pug'||s.type==='geo'||s.type==='wr')&&in13(s));
   const ASG=[],seen=new Set();
-  for(const f1 of one(fsL))for(const n1 of one(nwL)){
+  for(const pg of one(pgL))for(const cc of one(cL))for(const f1 of one(fsL))for(const n1 of one(nwL)){
     // Ein belegter Vertiefungskurs ist das Wahlpflichtfach (Belegung mit Vertiefungskurs im Wahlpflichtbereich)
     const vks=subs.filter(isVK),ex=vks.length?vks:subs.filter(s=>(s.type==='fs'||s.type==='nw'||s.type==='inf')&&s!==f1&&s!==n1);
     for(const wp of one(ex))for(const km of one(kumu))for(const r of one(relL)){
-      const a={f1,n1,wp,km,r,grp:null};
+      const a={f1,n1,wp,km,r,pg,c:cc,grp:null};
       a.min=new Map(subs.map(s=>[s.id,baseMin(s,a)]));
+      // Pflicht-Halbjahr muss aus der 12. kommen, wenn das Fach zusätzlich (freiwillig) in der 13. belegt ist
+      a.split=new Set(subs.filter(s=>!full(s)&&(s.type==='pug'||s===pg)&&s!==cc&&in13(s)&&a.min.get(s.id)===1).map(s=>s.id));
       if(wp&&isVK(wp))a.grp={vk:wp,set:new Set([wp.id,...(wp.type==='vkd'?fsL.filter(s=>s!==f1):[...nwL.filter(s=>s!==n1),...subs.filter(s=>s.type==='inf')]).map(s=>s.id)])};
-      const sig=subs.map(s=>a.min.get(s.id)).join()+'|'+(a.grp?[...a.grp.set].join():'');
+      const sig=subs.map(s=>a.min.get(s.id)).join()+'|'+(a.grp?[...a.grp.set].join():'')+'|'+[...a.split].join();
       if(!seen.has(sig)){seen.add(sig);ASG.push(a)}
     }
   }
-  const optOK=(s,a)=>!full(s)&&!isFree(s)&&!isVK(s)&&belN(s)===4&&a.min.get(s.id)>=1;
+  const optOK=(s,a)=>!full(s)&&!isFree(s)&&!isVK(s)&&!a.split.has(s.id)&&belN(s)===4&&a.min.get(s.id)>=1;
   // Exakte Auswahl der 36 Halbjahre (+4 W-Seminar): dynamische Programmierung über die Fächer
   // Zustand: Anzahl t, Optionsregel o (0/1), FS f (bis 4), NW n (bis 4), Vertiefungskurs-Gruppe g (bis 3); Fehler = Strafpunkte
   const PEN=1e4;
@@ -192,13 +199,17 @@ function compute(){
     subs.forEach(s=>{
       const vs=V[s.id],blk=[0,0,0,0];
       vs.forEach((v,i)=>{if(v===0){blk[i]=1;blk[i^1]=1}});
-      const c=[];vs.forEach((v,i)=>{if(v!==undefined&&!blk[i]&&!s.strike[i])c.push({s,i,v,k:v==null?-1:v})});
-      c.sort((x,y)=>y.k-x.k||x.i-y.i);
-      const m0=a.min.get(s.id),mn=Math.min(m0,c.length);
+      const all=[];vs.forEach((v,i)=>{if(v!==undefined&&!blk[i]&&!s.strike[i])all.push({s,i,v,k:v==null?-1:v})});
+      all.sort((x,y)=>y.k-x.k||x.i-y.i);
+      // Fach mit Pflicht-Halbjahr aus der 12. und freiwilligen 13.: in zwei Teile zerlegen
+      const parts=a.split.has(s.id)?[[all.filter(x=>x.i<2),a.min.get(s.id)],[all.filter(x=>x.i>=2),0]]:[[all,a.min.get(s.id)]];
+      parts.forEach(([c,m0])=>{
+      const mn=Math.min(m0,c.length);
       const err=c.length<m0?(blk.some(Boolean)?`${s.name}: 0 Punkte – dadurch fehlen Pflicht-Halbjahre (das ganze Schuljahr zählt nicht)`:`${s.name}: zu viele Halbjahre gestrichen`):null;
       const oe=mode!=='off'&&(mode==='auto'||mode===s.id)&&optOK(s,a)&&c.length>=m0-1;
       const mx=Math.max(mn,Math.min(maxOf(s),c.length)),pre=[0];c.forEach(x=>pre.push(pre[pre.length-1]+x.k));
       P.push({s,c,m0,mn,mx,pre,err,oe,f:s.type==='fs',n:s.type==='nw',g:!!(a.grp&&a.grp.set.has(s.id))});
+      });
     });
     const cap=(fl,need,msg)=>{const m=P.filter(p=>p[fl]).reduce((t,p)=>t+p.mx,0);if(m<need){errs.push(msg);return m}return need};
     const nF=nFS?cap('f',4,'Aus den Fremdsprachen müssen mind. 4 Halbjahre eingebracht werden – zu viel gestrichen'):0;
@@ -224,11 +235,12 @@ function compute(){
       for(let t=0;t<=TM&&forced<0;t++)for(let r=0;r<W;r++)if(okSt(t*W+r,o)){forced=t;break}
       if(forced<0)return null;
       for(let t=Math.min(36,TM);t>=0&&fin<0;t--)for(let r=0;r<W;r++){const st=t*W+r;if(okSt(st,o)&&(fin<0||dp[st]>dp[fin]))fin=st}
+      if(fin>=0&&((fin/W)|0)<36)e.push(`Nur ${((fin/W)|0)+4} von 40 Halbjahren möglich – es fehlen belegte Fächer oder Halbjahre (Tab „Fächer“)`);
       if(fin<0){e.push(`Zu viele Pflicht-Halbjahre (${forced+4} statt 40) – Fächerwahl prüfen`);for(let r=0;r<W;r++){const st=forced*W+r;if(okSt(st,o)&&(fin<0||dp[st]>dp[fin]))fin=st}}
       const pick=[],mins={};let opt=null,pen=0,st=fin;
       for(let j=P.length-1;j>=0;j--){const p=P[j],pr=back[j][st],q=((st/W)|0)-((pr/W)|0),used=((st%W)/100|0)!==((pr%W)/100|0);
         if(used)opt=p.s.id;else if(p.err){e.push(p.err);pen++}
-        mins[p.s.id]=used?p.m0-1:p.mn;p.c.slice(0,q).forEach(x=>pick.push(x));st=pr}
+        mins[p.s.id]=(mins[p.s.id]||0)+(used?p.m0-1:p.mn);p.c.slice(0,q).forEach(x=>pick.push(x));st=pr}
       const kn=pick.filter(x=>x.v!=null);
       return {pick,errs:e,forced,sum:kn.reduce((t,x)=>t+x.v,0),ks:dp[fin]+pen*PEN,nk:kn.length,mins,grp:a.grp,opt};
     };
@@ -259,6 +271,17 @@ function compute(){
   if(abis.length>5)todo.push(`${abis.length} Abiturfächer markiert – es dürfen nur 5 sein`);
   if(!lf)todo.push('Leistungsfach festlegen (Tab „Fächer“)');
   if(!abis.some(s=>s.type==='de')||!abis.some(s=>s.type==='ma'))todo.push('Deutsch und Mathe müssen Abiturfächer sein');
+  // Belegung PuG / Geo / WR (§ 19 Abs. 1 S. 6): PuG und Geo oder WR in der 12., genau eines davon läuft in der 13. weiter
+  const gpr=subs.filter(s=>s.type==='pug'||s.type==='geo'||s.type==='wr');
+  if(gpr.length){
+    const b12=s=>s.bel[0]&&s.bel[1],b13=s=>s.bel[2]&&s.bel[3];
+    if(!gpr.some(s=>s.type==='pug'&&b12(s)))todo.push('Politik und Gesellschaft muss in 12/1 und 12/2 belegt sein (Tab „Fächer“)');
+    if(!gpr.some(s=>s.type!=='pug'&&b12(s)))todo.push('In der 12. muss Geographie oder Wirtschaft und Recht belegt sein (Tab „Fächer“)');
+    const w13=gpr.filter(s=>b13(s)&&b12(s));
+    if(!w13.length)todo.push('In der 13. muss PuG, Geographie oder WR weiterlaufen – eines davon bei „Belegt“ auch 13/1 und 13/2 ankreuzen');
+    if(w13.length>1)todo.push(`${w13.map(s=>s.name).join(' und ')} laufen beide in der 13. weiter – normal ist nur eines davon (geht nur, wenn deine Schule es anbietet). Sonst bei „Belegt“ 13/1 und 13/2 abwählen`);
+    if(gpr.some(s=>s.bel.filter(Boolean).length%2))todo.push('PuG, Geographie und WR werden immer für ganze Schuljahre belegt (12/1+12/2, 13/1+13/2)');
+  }
   abis.forEach(s=>{if(isFree(s)||isVK(s))todo.push(s.type==='sp'?`${s.name} kann nur als Leistungsfach Abiturfach sein`:`${s.name} kann kein Abiturfach sein`)});
   if(abis.length===5){
     if(!abis.some(s=>s.type==='fs'||s.type==='nw'))todo.push('Unter den Abiturfächern fehlt eine Fremdsprache oder Naturwissenschaft');
@@ -408,7 +431,7 @@ document.addEventListener('click',ev=>{
     case 'copy':{const t=JSON.stringify(S),io=document.getElementById('io');
       const fb=()=>{io.value=t;io.select();toast('Text markiert – jetzt kopieren')};
       try{navigator.clipboard.writeText(t).then(()=>toast('Kopiert'),fb)}catch(e){fb()}break}
-    case 'paste':{try{const d=JSON.parse(document.getElementById('io').value);if(d&&d.v===1&&Array.isArray(d.subs)){S=d;S.ui={tab:'0'};S.opt=S.opt||{option:'auto'};upd();toast('Daten übernommen')}else toast('Keine gültigen Daten')}catch(e){toast('Keine gültigen Daten')}break}
+    case 'paste':{try{const d=JSON.parse(document.getElementById('io').value);if(d&&d.v===1&&Array.isArray(d.subs)){migr(d);S=d;S.ui={tab:'0'};S.opt=S.opt||{option:'auto'};upd();toast('Daten übernommen')}else toast('Keine gültigen Daten')}catch(e){toast('Keine gültigen Daten')}break}
   }
 });
 document.addEventListener('change',ev=>{
