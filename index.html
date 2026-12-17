@@ -71,6 +71,12 @@ select.p{color:var(--blue);font-weight:650;border-style:dashed}
 .todo b{display:block;margin-bottom:4px}
 .todo ul{margin:0;padding-left:18px}
 .todo li{margin:3px 0;font-size:15px}
+.ck{display:grid;grid-template-columns:14px minmax(0,1fr);gap:9px;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.dot{width:12px;height:12px;border-radius:6px;margin-top:4px}.dot.g{background:#2fa84f}.dot.y{background:#e3a008}.dot.r{background:var(--red)}
+.vd{border-radius:10px;padding:9px 12px;font-weight:700;font-size:17px}.vd.g{background:rgba(47,168,79,.2)}.vd.y{background:rgba(227,160,8,.22)}.vd.r{background:var(--redt);color:var(--red)}
+.kp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.kp div{background:var(--bg);border-radius:10px;padding:7px 10px;display:grid}.kp b{font-size:19px}.kp b.lo{color:var(--red)}
+.cb{display:flex;gap:9px;align-items:flex-start;font-size:14px;padding:4px 0}.cb input{width:20px;height:20px;flex:none;margin:0}
+.wn summary{cursor:pointer;font-size:14px;color:var(--red)}.wn ul{margin:6px 0 0;padding-left:18px;font-size:14px}.wn li{margin:3px 0}
 .ok{background:var(--tint);border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:15px}
 h2{font-size:18px;margin:18px 2px 8px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -110,12 +116,12 @@ let cnt=Date.now();
 const uid=()=>'s'+(cnt++).toString(36);
 const es=()=>({sa:null,kl:[],pr:[],ex:null,tsa:null,tkl:[]});
 const mk=(name,type,o)=>Object.assign({id:uid(),name,type,abi:false,lf:false,exam:'s',bel:[1,1,1,1],strike:[0,0,0,0],minO:null,sem:[es(),es(),es(),es()],ex:{s:null,m:null,p:null}},o||{});
-const defState=()=>({v:1,subs:[mk('Deutsch','de',{abi:true}),mk('Mathematik','ma',{abi:true}),mk('Englisch','fs'),mk('Biologie','nw'),mk('Geschichte','ge'),mk('Politik und Gesellschaft','pug',{bel:[1,1,0,0]}),mk('Geographie','geo'),mk('Religion','rel'),mk('Kunst','ku'),mk('Sport','sp')],w:{kl:[[],[]],s:null,p:null},opt:{option:'auto'},ui:{tab:'0'}});
+const defState=()=>({v:1,subs:[mk('Deutsch','de',{abi:true}),mk('Mathematik','ma',{abi:true}),mk('Englisch','fs'),mk('Biologie','nw'),mk('Geschichte','ge'),mk('Politik und Gesellschaft','pug',{bel:[1,1,0,0]}),mk('Geographie','geo'),mk('Religion','rel'),mk('Kunst','ku'),mk('Sport','sp')],w:{kl:[[],[]],s:null,p:null},opt:{option:'auto'},zul:{bel:false,fs2:false},ui:{tab:'0'}});
 let S=null;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||S.v!==1||!Array.isArray(S.subs))S=defState();
 const migr=d=>{d.subs.forEach(s=>{if(s.type!=='gw')return;const n=String(s.name).toLowerCase();s.type=/gesch/.test(n)?'ge':/politik|pug|sozialkunde/.test(n)?'pug':/geo/.test(n)?'geo':/wirtschaft|^wr\b/.test(n)?'wr':'gw'})};
-migr(S);S.ui=S.ui||{};S.opt=S.opt||{option:'auto'};
+migr(S);S.zul=S.zul||{bel:false,fs2:false};S.ui=S.ui||{};S.opt=S.opt||{option:'auto'};
 if(!['0','1','2','3','abi','fach'].includes(S.ui.tab))S.ui.tab='0';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
@@ -151,6 +157,7 @@ function examPts(s){
 }
 
 function compute(){
+  S.zul=S.zul||{bel:false,fs2:false};
   const subs=S.subs;
   const fsL=subs.filter(s=>s.type==='fs'),nwL=subs.filter(s=>s.type==='nw');
   const nFS=fsL.length,nNW=nwL.length;
@@ -292,25 +299,69 @@ function compute(){
     const nS=abis.filter(s=>s.exam==='s').length;if(nS!==3)todo.push(`Es müssen genau 3 schriftliche Prüfungen sein (Deutsch, Mathe, Leistungsfach) – gerade ${nS}`);
   }
   todo.push(...R.errs);
-  const under=R.pick.filter(x=>x.v!=null&&x.v<5).length+(w1!=null&&w1<5)+(w2!=null&&w2<5)+(G!=null&&G<9?2:0);
-  if(under>8)todo.push(`${under} eingebrachte Halbjahre unter 5 Punkten – erlaubt sind höchstens 8`);
-  if(w.s===0||w.p===0)todo.push('Seminararbeit oder Prüfungsgespräch mit 0 Punkten – nicht erlaubt');
-  if(w1===0||w2===0)todo.push('W-Seminar-Halbjahr mit 0 Punkten – nicht erlaubt');
+  // ===== Zulassung (GSO § 44 Abs. 2) und Bestehen (GSO § 54 Abs. 1) =====
+  // Status: g = erfüllt, y = gefährdet / noch nicht vollständig prüfbar, r = nicht erfüllt
+  const sum=l=>l.reduce((x,y)=>x+y,0),it=(t,st,d,q)=>({t,st,d,q});
   const allV=list=>list.flatMap(s=>V[s.id].filter(v=>v!==undefined));
-  const dml=allV(subs.filter(s=>s.type==='de'||s.type==='ma'||s.lf));
-  if(lf&&dml.every(v=>v!=null)&&dml.reduce((a,b)=>a+b,0)<48)todo.push('Deutsch + Mathe + Leistungsfach haben zusammen weniger als 48 Punkte');
-  const av=allV(abis);if(abis.length===5&&av.every(v=>v!=null)&&av.reduce((a,b)=>a+b,0)<100)todo.push('Die 5 Abiturfächer haben in den Halbjahren zusammen weniger als 100 Punkte');
-  if(complete&&b1<200)todo.push('Block I unter 200 Punkten');
-  eK.forEach(e=>{if(e.v<4)todo.push(`${e.s.name}: Prüfung unter 4 Punkten – nicht bestanden`)});
-  if(eK.length===5&&abis.length===5){
-    if(b2<100)todo.push('Abiturprüfungen zusammen unter 100 Punkten');
-    const g20=E.filter(e=>e.v>=20);if(g20.length<3||!g20.some(e=>e.s.type==='de'||e.s.type==='ma'||e.s.lf))todo.push('Mind. 3 Prüfungen brauchen 20 Punkte, darunter Deutsch, Mathe oder Leistungsfach');
-    const d=E.find(e=>e.s.type==='de'),m=E.find(e=>e.s.type==='ma'),fn=E.filter(e=>e.s.type==='fs'||e.s.type==='nw').sort((a,b)=>b.v-a.v)[0];
-    if(d&&m&&fn){const tr=[d,m,fn];if(tr.reduce((a,e)=>a+e.v,0)<40||tr.filter(e=>e.v<16).length>1)todo.push('Deutsch + Mathe + Fremdsprache/Naturwiss.: zusammen unter 40 oder mehr als eine unter 16')}
-    ['SLK','GPR','MINT'].forEach(f=>{if(E.filter(e=>T[e.s.type].f===f&&e.v<16).length>1)todo.push('Zwei Prüfungen aus demselben Aufgabenfeld unter 16 Punkten')});
-  }
-  if(complete&&b1+b2<300)todo.push('Gesamt unter 300 Punkten');
-  return {V,sel,R,optUsed,optCands,w1,w2,G,E,b1,b2,P,complete,units,todo:[...new Set(todo)],full};
+  const wv=[w1,w2].filter(v=>v!=null);
+  const done=R.nk+wv.length+(G!=null?2:0),all40=done===40&&R.pick.length===36;
+  const ge5=R.pick.filter(x=>x.v!=null&&x.v>=5).length+wv.filter(v=>v>=5).length+(G!=null&&G>=9?2:0);
+  const under=R.pick.filter(x=>x.v!=null&&x.v<5).length+wv.filter(v=>v<5).length+(G!=null&&G<9?2:0);
+  const need5=Math.max(0,32-ge5);
+  const warn=[];// reine Warnungen, keine Zulassungsverweigerung
+  subs.forEach(s=>V[s.id].forEach((v,i)=>{if(v===0)warn.push(`${s.name} ${['12/1','12/2','13/1','13/2'][i]}: 0 Punkte – diese Halbjahresleistung und die andere des Schuljahres können nicht eingebracht werden`)}));
+  if(w1===0||w2===0)warn.push('W-Seminar mit 0 Punkten – jede eingebrachte Halbjahresleistung braucht mind. 1 Punkt');
+  R.pick.forEach(x=>{if(x.v!=null&&x.v<5&&x.v>0)warn.push(`${x.s.name} ${['12/1','12/2','13/1','13/2'][x.i]}: ${x.v} ${x.v===1?'Punkt':'Punkte'} eingebracht (Unterpunktung)`)});
+  [[w1,'W-Seminar 12/1'],[w2,'W-Seminar 12/2']].forEach(([v,n])=>{if(v!=null&&v>0&&v<5)warn.push(`${n}: ${v} Punkte (Unterpunktung)`)});
+  if(G!=null&&G<9)warn.push(`Seminararbeit: ${G} von 30 Punkten – unter 9 zählt sie als 2 Unterpunktungen`);
+  const Z=[];
+  // Nr. 1 Aufgabenfelder (§ 18 Abs. 1)
+  {const fe=new Set(abis.map(s=>T[s.type].f));
+   const bad=abis.length===5&&(!fe.has('SLK')||!fe.has('GPR')||!fe.has('MINT')||!abis.some(s=>s.type==='de')||!abis.some(s=>s.type==='ma')||!abis.some(s=>s.type==='fs'||s.type==='nw')||abis.some(s=>isFree(s)||isVK(s)));
+   Z.push(it('Drei Aufgabenfelder durch die Abiturfächer abgedeckt',abis.length!==5?'y':bad?'r':'g',abis.length!==5?`${abis.length} von 5 Abiturfächern markiert`:bad?'Abiturfächer passen nicht – siehe „Noch zu tun“':'sprachlich-literarisch-künstlerisch, gesellschaftswissenschaftlich, mathematisch-naturwissenschaftlich','Nr. 1'))}
+  // Nr. 2 Deutsch + Mathematik + Leistungsfach >= 48; fünf Abiturfächer >= 100 (Halbjahresleistungen der Qualifikationsphase)
+  const dmlL=allV(subs.filter(s=>s.type==='de'||s.type==='ma'||s.lf)),dml=sum(dmlL.filter(v=>v!=null));
+  const abL=allV(abis),abP=sum(abL.filter(v=>v!=null));
+  const thr=(have,min,full)=>have>=min?'g':full?'r':'y';
+  Z.push(it('Deutsch, Mathe und Leistungsfach: mind. 48 Punkte',!lf?'y':thr(dml,48,dmlL.every(v=>v!=null)),!lf?'Leistungsfach festlegen':`${dml} Punkte${dmlL.every(v=>v!=null)?'':' bisher'}`,'Nr. 2'));
+  Z.push(it('Fünf Abiturfächer: mind. 100 Punkte in den Halbjahren',abis.length!==5?'y':thr(abP,100,abL.every(v=>v!=null)),abis.length!==5?'erst 5 Abiturfächer markieren':`${abP} Punkte${abL.every(v=>v!=null)?'':' bisher'}`,'Nr. 2'));
+  // Nr. 3 Punktsumme der 40 Halbjahresleistungen >= 200, davon 32 mit je mind. 5 Punkten (Seminararbeit: mind. 9 von 30 = zwei HJL)
+  Z.push(it('Mind. 200 Punkte aus den 40 Halbjahresleistungen',thr(b1,200,all40),`${b1} Punkte${all40?'':' bisher ('+done+' von 40 bekannt)'}`,'Nr. 3'));
+  Z.push(it('Mind. 32 von 40 Halbjahresleistungen mit je mind. 5 Punkten',ge5>=32?'g':all40||under>8?(all40?'r':'y'):'y',
+    `${ge5} mit mind. 5 · ${under} Unterpunktung${under===1?'':'en'} (erlaubt: 8)${ge5<32?` · noch ${need5} mit mind. 5 nötig${all40?'':', '+(40-done)+' noch offen'}`:''}`,'Nr. 3'));
+  // Nr. 4 jede eingebrachte HJL mind. 1 Punkt
+  {const z0=R.errs.some(t=>/0 Punkte/.test(t))||w1===0||w2===0||G===0;
+   Z.push(it('Jede eingebrachte Halbjahresleistung mind. 1 Punkt',z0?'r':all40?'g':'y',z0?'eine Pflicht-Halbjahresleistung hat 0 Punkte':all40?'keine 0 Punkte':'bisher keine 0 Punkte','Nr. 4'))}
+  // Nr. 5 Belegung (Anlage 5: 124/126 Halbjahreswochenstunden, Pflichtfächer, W-Seminar) – nur teilweise prüfbar
+  {const belErr=todo.some(t=>/belegt sein|weiterlaufen|ganze Schuljahre/.test(t))||R.errs.some(t=>/Halbjahren möglich|Zu viele Pflicht-Halbjahre/.test(t));
+   Z.push(it('Pflichtfächer, W-Seminar und 124/126 Wochenstunden belegt',belErr?'r':S.zul.bel?'g':'y',belErr?'Belegung passt nicht – siehe „Noch zu tun“':S.zul.bel?'von dir bestätigt':'kann die App nicht ganz prüfen – unten abhaken, wenn deine Schule es bestätigt','Nr. 5'))}
+  // Einbringung nach Anlage 10 (Pflichteinbringungen, Optionsregel)
+  {const ee=R.errs.filter(t=>!/0 Punkte|Halbjahren möglich|Zu viele Pflicht-Halbjahre/.test(t));
+   Z.push(it('Pflichteinbringungen (Anlage 10) eingehalten',ee.length?'r':'g',ee.length?ee[0]:'die App wählt die 40 bestmöglichen zulässigen Halbjahre','Anl. 10'))}
+  // Nr. 6 Seminararbeit abgeliefert, Arbeit und Prüfungsgespräch nicht 0 Punkte
+  Z.push(it('Seminararbeit abgegeben, Arbeit und Prüfungsgespräch nicht 0 Punkte',w.s===0||w.p===0?'r':w.s!=null&&w.p!=null?'g':'y',w.s===0?'Seminararbeit mit 0 Punkten':w.p===0?'Prüfungsgespräch mit 0 Punkten':w.s!=null&&w.p!=null?`Gesamt ${G} von 30`:'noch nicht eingetragen','Nr. 6'));
+  // Nr. 7 zweite Fremdsprache (§ 19 Abs. 4)
+  Z.push(it('Zweite Fremdsprache im vorgeschriebenen Umfang besucht',S.zul.fs2?'g':'y',S.zul.fs2?'von dir bestätigt':'unten abhaken, wenn erfüllt (§ 19 Abs. 4)','Nr. 7'));
+  const verdict=l=>l.some(x=>x.st==='r')?'r':l.some(x=>x.st==='y')?'y':'g';
+  const zv=verdict(Z);
+  // ----- Bestehen § 54 Abs. 1 -----
+  const B=[],E5=abis.length===5&&eK.length===5;
+  B.push(it('Zulassung nach § 44 erfüllt',zv,zv==='g'?'ja':zv==='r'?'nein – siehe Zulassung':'noch nicht vollständig prüfbar','Nr. 1'));
+  B.push(it('Alle 5 Abiturprüfungen abgelegt',E5?'g':'y',`${eK.length} von 5 eingetragen`,'Nr. 2'));
+  {const lo=eK.filter(e=>e.v<4);B.push(it('Keine Prüfung unter 4 Punkten (vierfach)',lo.length?'r':E5?'g':'y',lo.length?lo.map(e=>e.s.name).join(', ')+' unter 4':'bisher keine','Nr. 3'))}
+  B.push(it('Abiturprüfungen zusammen mind. 100 Punkte',thr(b2,100,E5),`${b2} von 300${E5?'':' bisher'}`,'Nr. 4'));
+  {const g20=eK.filter(e=>e.v>=20),ok=g20.length>=3&&g20.some(e=>e.s.type==='de'||e.s.type==='ma'||e.s.lf);
+   B.push(it('Mind. 3 Prüfungen mit je 20 Punkten, darunter Deutsch, Mathe oder Leistungsfach',ok?'g':E5?'r':'y',`${g20.length} Prüfung${g20.length===1?'':'en'} mit mind. 20`,'Nr. 5'))}
+  {const d=E.find(e=>e.s.type==='de'),m=E.find(e=>e.s.type==='ma'),fn=E.filter(e=>e.s.type==='fs'||e.s.type==='nw');
+   const okT=f=>[d,m,f].every(e=>e&&e.v!=null)&&d.v+m.v+f.v>=40&&[d,m,f].filter(e=>e.v<16).length<=1;
+   const ok=d&&m&&fn.some(okT),known=d&&m&&fn.length&&[d,m,...fn].every(e=>e.v!=null);
+   B.push(it('Deutsch + Mathe + Fremdsprache/Naturwiss.: mind. 40 Punkte, nur eine unter 16',ok?'g':known?'r':'y',!(d&&m&&fn.length)?'Deutsch, Mathe und eine Fremdsprache/Naturwiss. müssen Abiturfächer sein':ok?'erfüllt':known?'nicht erreicht':'noch nicht alle Prüfungen eingetragen','Nr. 6'))}
+  {const bad=['SLK','GPR','MINT'].filter(f=>eK.filter(e=>T[e.s.type].f===f&&e.v<16).length>1);
+   B.push(it('Pro Aufgabenfeld höchstens eine Prüfung unter 16 Punkten',bad.length?'r':E5?'g':'y',bad.length?'in einem Aufgabenfeld zwei Prüfungen unter 16':E5?'erfüllt':'bisher erfüllt','Nr. 7'))}
+  B.push(it('Gesamtqualifikation mind. 300 Punkte',b1+b2>=300?'g':complete?'r':'y',`${b1+b2} von 900${complete?'':' bisher'}`,'Nr. 8'));
+  const bv=verdict(B);
+  const zul={Z,B,zv,bv,warn,ge5,under,need5,done,dml,abP,b1,b2};
+  return {V,sel,R,optUsed,optCands,w1,w2,G,E,b1,b2,P,complete,units,todo:[...new Set(todo)],full,zul};
 }
 
 let M=null,delArm=null;
@@ -349,14 +400,29 @@ function vSem(i){
   return `<p class="hint">Groß = Schulaufgabe · Klein = Ex, Test, mündlich, Referat (zählen alle gleich). Tippe rechts auf die Halbjahresnote, um sie zu streichen.${i===3?' In 13/2 gibt es nur in Deutsch, Mathe und dem Leistungsfach eine große Note.':''}</p>
   ${S.subs.map(s=>row(s,i)).join('')}${wrow(i)}`;
 }
+const STX={g:'erfüllt',y:'offen',r:'nicht erfüllt'};
+function ckList(l){return l.map(x=>`<div class="ck"><span class="dot ${x.st}" aria-label="${STX[x.st]}"></span><div><div>${esc(x.t)} <span class="m">(${x.q})</span></div><div class="m">${esc(x.d)}</div></div></div>`).join('')}
+function vZul(){const z=M.zul,V0={g:'Voraussichtlich zugelassen',y:'Noch nicht vollständig prüfbar',r:'Nicht zugelassen'};
+  const tile=(n,l,st)=>`<div><b class="${st||''}">${n}</b><span class="m">${l}</span></div>`;
+  return `<h2>Zulassung zum Abitur</h2><div class="fc"><div class="vd ${z.zv}">${V0[z.zv]}</div>
+  <div class="kp">${tile(z.b1+' / 600','Punkte aus den 40 Halbjahren',z.b1>=200?'':'lo')}${tile(z.ge5+' / 32','Halbjahre mit mind. 5 Punkten',z.ge5>=32?'':'lo')}${tile(z.under+' / 8','Unterpunktungen (max. 8)',z.under>8?'lo':'')}${tile(z.need5,'noch mit mind. 5 nötig',z.need5?'lo':'')}${tile(z.dml+' / 48','Deutsch + Mathe + LF',z.dml>=48?'':'lo')}${tile(z.abP+' / 100','5 Abiturfächer (Halbjahre)',z.abP>=100?'':'lo')}</div>
+  ${ckList(z.Z)}
+  <label class="cb"><input type="checkbox" data-c="zul" data-f="bel" ${S.zul.bel?'checked':''}> Belegung ist laut Schule vollständig (Pflichtfächer, W-Seminar, 124/126 Wochenstunden)</label>
+  <label class="cb"><input type="checkbox" data-c="zul" data-f="fs2" ${S.zul.fs2?'checked':''}> Zweite Fremdsprache im nötigen Umfang besucht</label>
+  ${z.warn.length?`<details class="wn"><summary>${z.warn.length} Warnung${z.warn.length===1?'':'en'} (Unterpunktungen, 0 Punkte)</summary><ul>${z.warn.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></details>`:''}</div>`}
+function vBest(){const z=M.zul,V0={g:'Voraussichtlich bestanden',y:'Noch nicht vollständig prüfbar',r:'Nicht bestanden'};
+  return `<h2>Bestehen des Abiturs</h2><div class="fc"><div class="vd ${z.bv}">${V0[z.bv]}</div>${ckList(z.B)}</div>
+  <p class="hint">Orientierung nach GSO §§ 44 und 54 (Fassung ab 01.08.2026). Verbindlich entscheidet deine Schule.</p>`}
 function vAbi(){
   const ab=S.subs.filter(s=>s.abi).sort((a,b)=>a.exam===b.exam?0:a.exam==='s'?-1:1);
   let h=todoBox();
   if(!M.todo.length)h+=`<div class="ok">Alles in Ordnung – keine Probleme.</div>`;
   if(M.optUsed)h+=`<p class="hint">Optionsregel genutzt in ${esc(sub(M.optUsed).name)} – Details im Tab „Fächer“.</p>`;
+  h+=vZul();
   h+=`<h2>Abiturprüfungen</h2><p class="hint">Zählt jeweils ×4. Zusatzprüfung (mündlich, freiwillig) zählt 1 : 2 zur schriftlichen.</p>`;
   h+=ab.map(s=>{const two=s.lf&&(s.type==='sp'||s.type==='mu'),v=examPts(s);
     return `<div class="r"><h3>${esc(s.name)}<span class="t">${s.exam==='s'?'schriftlich':'mündlich'}</span></h3><div class="f"><span class="l">${two?'Theorie':'Note'}</span>${pts(`data-c="ex" data-s="${s.id}" data-f="s" aria-label="Prüfung"`,s.ex.s,'–')}${two?`<span class="gap"></span><span class="l">Praxis</span>${pts(`data-c="ex" data-s="${s.id}" data-f="p" aria-label="Praxis"`,s.ex.p,'–')}`:''}${s.exam==='s'?`<span class="gap"></span><span class="l">Zusatz</span>${pts(`data-c="ex" data-s="${s.id}" data-f="m" aria-label="Zusatzprüfung"`,s.ex.m,'–')}`:''}</div><div class="res ${v==null?'e':''}"><span>${v==null?'–':v}</span><small>von 60</small></div></div>`}).join('');
+  h+=vBest();
   h+=`<h2>Punkte</h2><div class="r" style="display:block"><div class="row" style="justify-content:space-between"><span>Halbjahre (Block I)</span><b>${M.b1} / 600</b></div><div class="row" style="justify-content:space-between"><span>Prüfungen (Block II)</span><b>${M.b2} / 300</b></div><div class="row" style="justify-content:space-between"><span>Gesamt</span><b>${M.b1+M.b2} / 900</b></div></div>`;
   return h;
 }
@@ -402,7 +468,7 @@ function render(){
   if(M.P==null){nt.textContent='–';sb.textContent='Noch keine Noten'}
   else if(M.P<300){nt.textContent='4,0+';sb.textContent=M.complete?'unter 300 Punkten':'aktuell unter 4,0'}
   else{const x=Math.floor(Math.max(100,(1020-M.P)/1.8)+1e-6)/100;nt.textContent=x.toFixed(2).replace('.',',');sb.textContent=(M.complete?'Abi-Note ':'offiziell ')+nf(noteOf(M.P))+' · '+M.P+' P'}
-  document.getElementById('tabs').innerHTML=TABS.map(([k,n])=>`<button data-a="tab" data-k="${k}" class="${S.ui.tab===k?'on':''}">${n}${k==='abi'&&M.todo.length?`<i>${M.todo.length}</i>`:''}</button>`).join('');
+  document.getElementById('tabs').innerHTML=TABS.map(([k,n])=>`<button data-a="tab" data-k="${k}" class="${S.ui.tab===k?'on':''}">${n}${k==='abi'&&M.todo.length+(M.zul.zv==='r')+(M.zul.bv==='r')?`<i>${M.todo.length+(M.zul.zv==='r')+(M.zul.bv==='r')}</i>`:''}</button>`).join('');
   const t=S.ui.tab;
   const inst=standalone||S.ui.noInst?'':`<div class="inst" role="note"><b>⚠️ Erst als App installieren!</b>Dann läuft der Abi-Rechner offline ohne WLAN und deine Noten bleiben sicher gespeichert.${/Android/i.test(navigator.userAgent)?'<h4>Android (Chrome)</h4><ol><li>Oben rechts auf das Menü <b style="display:inline;font-size:15px">⋮</b> tippen</li><li><b style="display:inline;font-size:15px">„Zum Startbildschirm hinzufügen“</b> oder „App installieren“ wählen</li><li>„Installieren“ bzw. „Hinzufügen“ bestätigen</li></ol><h4>iPhone / iPad (Safari)</h4><ol><li>Diese Seite in <u>Safari</u> öffnen (nicht in WhatsApp oder Instagram)</li><li>Auf <b style="display:inline;font-size:15px">Teilen</b> tippen (Quadrat mit Pfeil □↑, evtl. erst auf „•••“)</li><li>Nach unten wischen → <b style="display:inline;font-size:15px">„Zum Home-Bildschirm“</b> → „Hinzufügen“</li></ol>':'<h4>iPhone / iPad (Safari)</h4><ol><li>Diese Seite in <u>Safari</u> öffnen (nicht in WhatsApp oder Instagram)</li><li>Auf <b style="display:inline;font-size:15px">Teilen</b> tippen (Quadrat mit Pfeil □↑, evtl. erst auf „•••“)</li><li>Nach unten wischen → <b style="display:inline;font-size:15px">„Zum Home-Bildschirm“</b> → „Hinzufügen“</li></ol><h4>Android (Chrome)</h4><ol><li>Oben rechts auf das Menü <b style="display:inline;font-size:15px">⋮</b> tippen</li><li><b style="display:inline;font-size:15px">„Zum Startbildschirm hinzufügen“</b> oder „App installieren“ wählen</li><li>„Installieren“ bzw. „Hinzufügen“ bestätigen</li></ol>'}<p>Danach die App immer über das neue Symbol auf dem Home-Bildschirm öffnen.</p><button data-a="noinst">Schon erledigt – ausblenden</button></div>`;
   document.getElementById('main').innerHTML=inst+(/^[0-3]$/.test(t)?vSem(+t):t==='abi'?vAbi():vFach());
@@ -431,13 +497,14 @@ document.addEventListener('click',ev=>{
     case 'copy':{const t=JSON.stringify(S),io=document.getElementById('io');
       const fb=()=>{io.value=t;io.select();toast('Text markiert – jetzt kopieren')};
       try{navigator.clipboard.writeText(t).then(()=>toast('Kopiert'),fb)}catch(e){fb()}break}
-    case 'paste':{try{const d=JSON.parse(document.getElementById('io').value);if(d&&d.v===1&&Array.isArray(d.subs)){migr(d);S=d;S.ui={tab:'0'};S.opt=S.opt||{option:'auto'};upd();toast('Daten übernommen')}else toast('Keine gültigen Daten')}catch(e){toast('Keine gültigen Daten')}break}
+    case 'paste':{try{const d=JSON.parse(document.getElementById('io').value);if(d&&d.v===1&&Array.isArray(d.subs)){migr(d);d.zul=d.zul||{bel:false,fs2:false};S=d;S.ui={tab:'0'};S.opt=S.opt||{option:'auto'};upd();toast('Daten übernommen')}else toast('Keine gültigen Daten')}catch(e){toast('Keine gültigen Daten')}break}
   }
 });
 document.addEventListener('change',ev=>{
   const el=ev.target,c=el.dataset.c;if(!c)return;
   const val=el.value===''?null:+el.value;
   if(c==='opt'){S.opt.option=el.value;return upd()}
+  if(c==='zul'){S.zul[el.dataset.f]=el.checked;return upd()}
   if(c==='set'){tg(el.dataset.s,+el.dataset.i)[el.dataset.f]=val;return upd()}
   if(c==='add'){if(val!=null)tg(el.dataset.s,+el.dataset.i)[el.dataset.f].push({v:val});return upd()}
   const s=sub(el.dataset.s);if(!s)return;
