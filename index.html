@@ -289,6 +289,7 @@ function compute(){
     if(w13.length>1)todo.push(`${w13.map(s=>s.name).join(' und ')} laufen beide in der 13. weiter – normal ist nur eines davon (geht nur, wenn deine Schule es anbietet). Sonst bei „Belegt“ 13/1 und 13/2 abwählen`);
     if(gpr.some(s=>s.bel.filter(Boolean).length%2))todo.push('PuG, Geographie und WR werden immer für ganze Schuljahre belegt (12/1+12/2, 13/1+13/2)');
   }
+  abis.forEach(s=>{if((s.type==='ku'||s.type==='mu')&&!s.lf&&s.exam==='s')todo.push(`${s.name} kann nur als Leistungsfach schriftlich geprüft werden – sonst mündlich`)});
   abis.forEach(s=>{if(isFree(s)||isVK(s))todo.push(s.type==='sp'?`${s.name} kann nur als Leistungsfach Abiturfach sein`:`${s.name} kann kein Abiturfach sein`)});
   if(abis.length===5){
     if(!abis.some(s=>s.type==='fs'||s.type==='nw'))todo.push('Unter den Abiturfächern fehlt eine Fremdsprache oder Naturwissenschaft');
@@ -296,7 +297,8 @@ function compute(){
     if(!fe.has('GPR'))todo.push('Unter den Abiturfächern fehlt ein Fach wie Geschichte, PuG, Geo, WR oder Religion');
     if(!fe.has('SLK'))todo.push('Unter den Abiturfächern fehlt ein sprachliches/künstlerisches Fach');
     if(!fe.has('MINT'))todo.push('Unter den Abiturfächern fehlt Mathe/Naturwissenschaft');
-    const nS=abis.filter(s=>s.exam==='s').length;if(nS!==3)todo.push(`Es müssen genau 3 schriftliche Prüfungen sein (Deutsch, Mathe, Leistungsfach) – gerade ${nS}`);
+    const nS=abis.filter(s=>s.exam==='s').length;if(nS!==3)todo.push(`Es müssen genau 3 Fächer schriftlich und 2 mündlich geprüft werden – gerade ${nS} schriftlich`);
+    if(abis.filter(s=>(s.type==='de'||s.type==='ma'||s.lf)&&s.exam==='s').length<2)todo.push('Von Deutsch, Mathe und Leistungsfach müssen mindestens zwei schriftlich geprüft werden');
   }
   todo.push(...R.errs);
   // ===== Zulassung (GSO § 44 Abs. 2) und Bestehen (GSO § 54 Abs. 1) =====
@@ -449,7 +451,7 @@ function vEin(){
 }
 function vFach(){
   return vEin()+S.subs.map(s=>`<div class="fc"><div class="row"><input type="text" data-c="name" data-s="${s.id}" value="${esc(s.name)}" aria-label="Fachname"><select data-c="type" data-s="${s.id}" aria-label="Fachart">${TYPES.map(t=>`<option value="${t[0]}" ${s.type===t[0]?'selected':''}>${t[1]}</option>`).join('')}</select></div>
-  <div class="row"><label class="k"><input type="checkbox" data-c="abi" data-s="${s.id}" ${s.abi?'checked':''}> Abiturfach</label><label class="k"><input type="checkbox" data-c="lf" data-s="${s.id}" ${s.lf?'checked':''} ${s.type==='de'||s.type==='ma'?'disabled':''}> Leistungsfach</label>${s.abi&&!s.lf?`<select data-c="exam" data-s="${s.id}" aria-label="Prüfungsart"><option value="s" ${s.exam==='s'?'selected':''}>schriftlich</option><option value="m" ${s.exam==='m'?'selected':''}>mündlich</option></select>`:''}</div>
+  <div class="row"><label class="k"><input type="checkbox" data-c="abi" data-s="${s.id}" ${s.abi?'checked':''}> Abiturfach</label><label class="k"><input type="checkbox" data-c="lf" data-s="${s.id}" ${s.lf?'checked':''} ${s.type==='de'||s.type==='ma'?'disabled':''}> Leistungsfach</label>${s.abi&&!(s.lf&&(s.type==='ku'||s.type==='mu'))?`<select data-c="exam" data-s="${s.id}" aria-label="Prüfungsart"><option value="s" ${s.exam==='s'?'selected':''}>schriftlich</option><option value="m" ${s.exam==='m'?'selected':''}>mündlich</option></select>`:''}</div>
   <div class="row"><span class="m">Belegt:</span>${SEMS.map((x,k)=>`<label class="k"><input type="checkbox" data-c="bel" data-s="${s.id}" data-k="${k}" ${s.bel[k]?'checked':''}> ${x}</label>`).join('')}<button class="btn g" data-a="del" data-s="${s.id}" style="margin-left:auto;min-height:36px;padding:4px 10px">${delArm===s.id?'Wirklich löschen?':'Löschen'}</button></div></div>`).join('')+
   `<button class="btn" data-a="add">+ Fach hinzufügen</button>
   <h2>Design</h2><div class="seg">${[['schwarz','Schwarz','#000'],['hell','Hell','#fff'],['blau','Blau','#0b5cad']].map(([k,n,c])=>`<button data-a="theme" data-k="${k}" class="${(S.ui.theme||'schwarz')===k?'on':''}" aria-pressed="${(S.ui.theme||'schwarz')===k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
