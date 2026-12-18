@@ -98,13 +98,42 @@ textarea{width:100%;min-height:90px;border:1px solid var(--line);border-radius:9
 .er b{text-align:right}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s;text-align:center}
 #toast.on{opacity:1}
-@media(prefers-reduced-motion:reduce){.ring .ar,#toast{transition:none}}
+header{position:relative}.ring{cursor:pointer}
+.stbtn{position:absolute;right:14px;top:calc(14px + env(safe-area-inset-top));width:40px;height:40px;border-radius:20px;border:0;background:var(--rtk);color:var(--hdink);display:flex;align-items:center;justify-content:center;opacity:.8}
+.stbtn svg{width:18px;height:18px}
+#sheet{position:fixed;inset:0;z-index:20;display:none}
+#sheet.on{display:block}
+#sheet .bd{position:absolute;inset:0;background:rgba(0,0,0,.55);opacity:0;transition:opacity .25s}
+#sheet.in .bd{opacity:1}
+#sheet .pn{position:absolute;left:0;right:0;bottom:0;max-width:760px;margin:0 auto;max-height:calc(100% - 44px - env(safe-area-inset-top));overflow-y:auto;overscroll-behavior:contain;background:var(--bg);color:var(--ink);border-radius:16px 16px 0 0;border-top:1px solid var(--line);padding:8px 12px calc(30px + env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+#sheet.in .pn{transform:none}#pn:focus{outline:none}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
+.sh{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 2px 6px}
+.sh h2{font-size:22px;margin:0;font-weight:750;line-height:1.2}
+.sx{width:36px;height:36px;border-radius:18px;border:0;background:var(--card);color:var(--mut);display:flex;align-items:center;justify-content:center;flex:none}
+.sx svg{width:14px;height:14px}
+.pn h3{font-size:18px;margin:18px 2px 8px}
+.sc{background:var(--card);border-radius:12px;padding:12px}
+.skv{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}.skv b{font-size:19px}
+.chart{display:block;width:100%;height:auto;overflow:visible}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.duo .sc{display:grid;gap:2px;padding:11px 12px}
+.duo .lab{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.duo .fn{font-size:17px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.duo .pt{font-size:30px;font-weight:750;line-height:1.1}.duo .pt.lo{color:var(--red)}
+.duo .pt small{font-size:13px;font-weight:600;color:var(--mut);margin-left:4px}
+.sbar{height:4px;border-radius:2px;background:var(--line);margin-top:6px;overflow:hidden}.sbar i{display:block;height:100%;background:var(--ink);border-radius:2px}
+.leg{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:13px;color:var(--mut)}
+.leg span{display:inline-flex;align-items:center;gap:6px}.leg svg{width:22px;height:10px;flex:none}
+.sm{color:var(--mut);font-size:13px}
+@media(prefers-reduced-motion:reduce){.ring .ar,#toast,#sheet .bd,#sheet .pn{transition:none}}
 </style>
 </head>
 <body>
-<header><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="tk" cx="60" cy="60" r="53"/><circle class="ar" id="arc" cx="60" cy="60" r="53" stroke-dasharray="333" stroke-dashoffset="333"/></svg><div class="rv"><b id="note">–</b><small id="sub">Noch keine Noten</small></div></div></header>
+<header><div class="ring" data-a="stats" role="button" tabindex="0" aria-label="Statistik öffnen"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="tk" cx="60" cy="60" r="53"/><circle class="ar" id="arc" cx="60" cy="60" r="53" stroke-dasharray="333" stroke-dashoffset="333"/></svg><div class="rv"><b id="note">–</b><small id="sub">Noch keine Noten</small></div></div><button class="stbtn" data-a="stats" aria-label="Statistik öffnen"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 15V9M7 15V4M11 15V7M15 15V11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button></header>
 <nav><div id="tabs"></div></nav>
 <main id="main"></main>
+<div id="sheet" aria-hidden="true"><div class="bd" data-a="stx"></div><div class="pn" role="dialog" aria-modal="true" aria-label="Statistik" id="pn" tabindex="-1"></div></div>
 <div id="toast" role="status"></div>
 <script>
 {
@@ -494,6 +523,78 @@ function render(){
   const inst=standalone||S.ui.noInst?'':`<div class="inst" role="note"><b>⚠️ Erst als App installieren!</b>Dann läuft der Abi-Rechner offline ohne WLAN und deine Noten bleiben sicher gespeichert.${/Android/i.test(navigator.userAgent)?'<h4>Android (Chrome)</h4><ol><li>Oben rechts auf das Menü <b style="display:inline;font-size:15px">⋮</b> tippen</li><li><b style="display:inline;font-size:15px">„Zum Startbildschirm hinzufügen“</b> oder „App installieren“ wählen</li><li>„Installieren“ bzw. „Hinzufügen“ bestätigen</li></ol><h4>iPhone / iPad (Safari)</h4><ol><li>Diese Seite in <u>Safari</u> öffnen (nicht in WhatsApp oder Instagram)</li><li>Auf <b style="display:inline;font-size:15px">Teilen</b> tippen (Quadrat mit Pfeil □↑, evtl. erst auf „•••“)</li><li>Nach unten wischen → <b style="display:inline;font-size:15px">„Zum Home-Bildschirm“</b> → „Hinzufügen“</li></ol>':'<h4>iPhone / iPad (Safari)</h4><ol><li>Diese Seite in <u>Safari</u> öffnen (nicht in WhatsApp oder Instagram)</li><li>Auf <b style="display:inline;font-size:15px">Teilen</b> tippen (Quadrat mit Pfeil □↑, evtl. erst auf „•••“)</li><li>Nach unten wischen → <b style="display:inline;font-size:15px">„Zum Home-Bildschirm“</b> → „Hinzufügen“</li></ol><h4>Android (Chrome)</h4><ol><li>Oben rechts auf das Menü <b style="display:inline;font-size:15px">⋮</b> tippen</li><li><b style="display:inline;font-size:15px">„Zum Startbildschirm hinzufügen“</b> oder „App installieren“ wählen</li><li>„Installieren“ bzw. „Hinzufügen“ bestätigen</li></ol>'}<p>Danach die App immer über das neue Symbol auf dem Home-Bildschirm öffnen.</p><button data-a="noinst">Schon erledigt – ausblenden</button></div>`;
   document.getElementById('main').innerHTML=inst+(/^[0-3]$/.test(t)?vSem(+t):t==='abi'?vAbi():vFach());
 }
+// ---- Statistik (Blatt über dem Notenkreis) ----
+function grades(){
+  const L=[];let k=0;
+  const put=(v,t,s)=>{if(typeof v==='number'&&v>=0&&v<=15)L.push({v,t:typeof t==='number'?t:null,s,k:k++})};
+  S.subs.forEach(s=>s.sem.forEach(m=>{const ts=m.ts||{};
+    ['sa','ex','tsa'].forEach(f=>put(m[f],ts[f],s.id));
+    ['kl','pr','tkl'].forEach(f=>(m[f]||[]).forEach(c=>put(c.v,c.t,s.id)))}));
+  (S.w.kl||[]).forEach(a=>(a||[]).forEach(c=>put(c.v,c.t,'w')));
+  return L;
+}
+const dnf=(x,d)=>x.toFixed(d==null?1:d).replace('.',',');
+const MON=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+const fdate=t=>{const d=new Date(t);return d.getDate()+'. '+MON[d.getMonth()]+'.'};
+function stDist(L){
+  const c=Array(16).fill(0);L.forEach(g=>c[g.v]++);const mx=Math.max(1,...c);
+  const W=330,H=170,b=H-26,top=22,bw=14,step=(W-20)/16;let o='';
+  for(let n=0;n<16;n++){const x=10+n*step+(step-bw)/2,cx=x+bw/2,h=c[n]?Math.max(4,(b-top)*c[n]/mx):0;
+    o+=c[n]?`<rect x="${x.toFixed(1)}" y="${(b-h).toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="3" fill="${n<5?'var(--red)':'var(--ink)'}"/><text x="${cx.toFixed(1)}" y="${(b-h-6).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">${c[n]}</text>`
+      :`<rect x="${x.toFixed(1)}" y="${b-2}" width="${bw}" height="2" rx="1" fill="var(--line)"/>`;
+    o+=`<text x="${cx.toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="11" font-weight="${c[n]?700:400}" fill="${c[n]?'var(--ink)':'var(--mut)'}">${n}</text>`}
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Notenverteilung: ${c.map((x,n)=>x?n+' Punkte '+x+'-mal':'').filter(Boolean).join(', ')}">${o}</svg>`;
+}
+function stTop(){
+  const A=S.subs.map(s=>{const v=(M.V[s.id]||[]).filter(x=>x!=null);return v.length?{s,a:v.reduce((p,q)=>p+q,0)/v.length}:null}).filter(Boolean);
+  if(!A.length)return '<div class="sc sm">Noch keine Halbjahresnoten.</div>';
+  const top=A.reduce((p,q)=>q.a>p.a?q:p),flop=A.filter(x=>x!==top).reduce((p,q)=>q.a<p.a?q:p,A.find(x=>x!==top)||top);
+  const card=(lab,x,lo)=>`<div class="sc"><span class="lab">${lab}</span><span class="fn">${esc(x.s.name)}</span><span class="pt${lo&&x.a<5?' lo':''}">${dnf(x.a)}<small>Ø P</small></span><div class="sbar"><i style="width:${(x.a/15*100).toFixed(1)}%"></i></div></div>`;
+  if(A.length<2)return `<div class="duo">${card('Top-Fach',top)}</div>`;
+  return `<div class="duo">${card('Top-Fach',top)}${card('Flop-Fach',flop,1)}</div>`;
+}
+function stDev(L){
+  const old=L.filter(g=>g.t==null),neu=L.filter(g=>g.t!=null).sort((a,b)=>a.t-b.t||a.k-b.k);
+  if(!neu.length)return `<div class="sc sm">Ab jetzt merkt sich die App, wann du eine Note einträgst. Sobald du neue Noten einträgst, siehst du hier deine Entwicklung.${old.length?' Deine bisherigen '+old.length+' Noten bilden dann den Startpunkt.':''}</div>`;
+  const seq=old.concat(neu),N=5,ma=i=>{const a=seq.slice(Math.max(0,i-N+1),i+1);return a.reduce((p,q)=>p+q.v,0)/a.length};
+  const P=[];
+  if(old.length)P.push({v:old.reduce((p,q)=>p+q.v,0)/old.length,m:ma(old.length-1),t:null,st:1});
+  neu.forEach((g,j)=>P.push({v:g.v,m:ma(old.length+j),t:g.t,st:!old.length&&j===0}));
+  const W=330,H=190,l=26,r=10,tp=10,bt=H-28,n=P.length;
+  const X=i=>n===1?(l+W-r)/2:l+i*(W-l-r)/(n-1),Y=v=>bt-(bt-tp)*v/15;
+  let o='';[0,5,10,15].forEach(v=>{o+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" ${v?'stroke-dasharray="2 4"':''}/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="var(--mut)">${v}</text>`});
+  let lm=-1;P.forEach((p,i)=>{if(p.t==null)return;const m=new Date(p.t).getMonth();if(m!==lm){lm=m;o+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle" font-size="11" fill="var(--mut)">${MON[m]}</text>`}});
+  const path=f=>P.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(f(p)).toFixed(1)).join(' ');
+  if(n>1){if(n<=30)o+=`<path d="${path(p=>p.v)}" fill="none" stroke="var(--mut)" stroke-width="1.5" stroke-linejoin="round"/>`;o+=`<path d="${path(p=>p.m)}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`}
+  P.forEach((p,i)=>{if(!p.st)o+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${n>30?1.8:3}" fill="var(--mut)"${n>30?' opacity=".6"':''}/>`});
+  const s0=P[0];if(s0.st){o+=`<circle cx="${X(0).toFixed(1)}" cy="${Y(s0.v).toFixed(1)}" r="5" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/><text x="${X(0).toFixed(1)}" y="${(Y(s0.v)-10).toFixed(1)}" text-anchor="${n===1?'middle':'start'}" font-size="12" font-weight="700" fill="var(--ink)">Start</text>`}
+  const last=P[n-1];
+  return `<div class="sc"><div class="skv"><span class="sm">Ø der letzten ${Math.min(N,seq.length)} Noten</span><span><b>${dnf(last.m)}</b> <span class="sm">(am Anfang ${dnf(P[0].m)})</span></span></div><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Notenentwicklung, aktuell Durchschnitt ${dnf(last.m)} Punkte">${o}</svg><div class="leg"><span><svg viewBox="0 0 22 10"><line x1="1" x2="21" y1="5" y2="5" stroke="var(--mut)" stroke-width="1.5"/><circle cx="11" cy="5" r="2.5" fill="var(--mut)"/></svg>Einzelnote</span><span><svg viewBox="0 0 22 10"><line x1="1" x2="21" y1="5" y2="5" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/></svg>Ø gleitend (5 Noten)</span><span><svg viewBox="0 0 22 10"><circle cx="11" cy="5" r="4" fill="none" stroke="var(--ink)" stroke-width="2"/></svg>Start</span></div><p class="sm" style="margin:8px 0 0">Reihenfolge = wann du die Note eingetragen hast.${old.length?' „Start“ ist der Schnitt deiner '+old.length+' Noten, die schon vorher eingetragen waren.':''}</p></div>`;
+}
+function stHTML(){
+  M=compute();const L=grades(),T=L.filter(g=>g.t!=null).map(g=>g.t);
+  const head=`<div class="grab"></div><div class="sh"><div><h2>Statistik</h2><span class="sm">${L.length} Einzelnote${L.length===1?'':'n'}${T.length?' · neue seit '+fdate(Math.min(...T)):''}</span></div><button class="sx" data-a="stx" aria-label="Schließen"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>`;
+  if(!L.length)return head+'<div class="sc sm" style="margin-top:14px">Trag erst ein paar Noten ein, dann siehst du hier deine Statistik.</div>';
+  return head+`<h3>Notenverteilung</h3><div class="sc"><div class="skv"><span class="sm">Wie oft jede Punktzahl vorkam</span><b>Ø ${dnf(L.reduce((p,q)=>p+q.v,0)/L.length)}</b></div>${stDist(L)}</div><h3>Top &amp; Flop</h3>${stTop()}<h3>Notenentwicklung</h3>${stDev(L)}<p class="sm" style="margin:16px 2px 0">Nur auf diesem Gerät berechnet. Keine Prognose.</p>`;
+}
+let stOpen=false,stFocus=null;
+function openSt(){
+  if(stOpen)return;stOpen=true;stFocus=document.activeElement;
+  const sh=document.getElementById('sheet'),pn=document.getElementById('pn');
+  pn.innerHTML=stHTML();pn.scrollTop=0;sh.classList.add('on');sh.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';
+  requestAnimationFrame(()=>requestAnimationFrame(()=>sh.classList.add('in')));
+  try{history.pushState({abiSt:1},'')}catch(e){}
+  setTimeout(()=>{try{pn.focus({preventScroll:true})}catch(e){}},60);
+}
+function hideSt(){
+  if(!stOpen)return;stOpen=false;const sh=document.getElementById('sheet');
+  sh.classList.remove('in');sh.setAttribute('aria-hidden','true');document.body.style.overflow='';
+  setTimeout(()=>{if(!stOpen)sh.classList.remove('on')},300);
+  try{stFocus&&stFocus.focus&&stFocus.focus({preventScroll:true})}catch(e){}
+}
+function closeSt(){if(!stOpen)return;if(history.state&&history.state.abiSt){history.back()}else hideSt()}
+window.addEventListener('popstate',()=>hideSt());
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&stOpen)closeSt();else if((ev.key==='Enter'||ev.key===' ')&&ev.target.classList&&ev.target.classList.contains('ring')){ev.preventDefault();openSt()}});
 let tt;const toast=m=>{const e=document.getElementById('toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2600)};
 const upd=()=>{save();render()};
 document.addEventListener('click',ev=>{
@@ -510,6 +611,8 @@ document.addEventListener('click',ev=>{
       s.strike[i]=1;const M2=compute();
       if(M2.R.errs.length>M.R.errs.length||M2.R.pick.length<M.R.pick.length){s.strike[i]=0;toast(M.optCands.includes(s)&&!M.optUsed?'Mehr geht hier nur mit der Optionsregel (Tab „Fächer“)':'Hier darf nicht mehr gestrichen werden');break}
       upd();toast(`${s.name} ${SEMS[i]} gestrichen`);break}
+    case 'stats':openSt();break;
+    case 'stx':closeSt();break;
     case 'noinst':S.ui.noInst=1;upd();break;
     case 'theme':S.ui.theme=b.dataset.k;upd();break;
     case 'add':S.subs.push(mk('Neues Fach','gw'));upd();break;
@@ -527,8 +630,8 @@ document.addEventListener('change',ev=>{
   if(c==='opt'){S.opt.option=el.value;return upd()}
   if(c==='zul'){S.zul[el.dataset.f]=el.checked;return upd()}
   if(c==='subst'){const t=el.value;S.opt.subst=t;S.subs.forEach(s=>{if(s.type==='de'||s.type==='ma'){s.abi=s.type!==t;if(!s.abi)s.lf=false}});return upd()}
-  if(c==='set'){tg(el.dataset.s,+el.dataset.i)[el.dataset.f]=val;return upd()}
-  if(c==='add'){if(val!=null)tg(el.dataset.s,+el.dataset.i)[el.dataset.f].push({v:val});return upd()}
+  if(c==='set'){const o=tg(el.dataset.s,+el.dataset.i),f=el.dataset.f;o[f]=val;o.ts=o.ts||{};if(val==null)delete o.ts[f];else o.ts[f]=Date.now();return upd()}
+  if(c==='add'){if(val!=null)tg(el.dataset.s,+el.dataset.i)[el.dataset.f].push({v:val,t:Date.now()});return upd()}
   const s=sub(el.dataset.s);if(!s)return;
   if(c==='ex'){s.ex[el.dataset.f]=val;return upd()}
   if(c==='name')s.name=el.value.trim()||s.name;
